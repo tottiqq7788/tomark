@@ -44,7 +44,7 @@ function isNewer(a, b) {
 
 function resolveVersion() {
   const fromTag = parseV(
-    git(["describe", "--tags", "--match", "v*", "--abbrev", "0"]),
+    git(["describe", "--tags", "--match", "v*", "--abbrev=0"]),
   );
   let fromCommit = null;
   const subjects = git(["log", "--pretty=%s", "-n", "200"])
@@ -52,9 +52,8 @@ function resolveVersion() {
     .filter(Boolean);
   for (const subject of subjects) {
     const hit = parseV(subject);
-    if (hit) {
+    if (hit && (!fromCommit || isNewer(hit, fromCommit))) {
       fromCommit = hit;
-      break;
     }
   }
 
