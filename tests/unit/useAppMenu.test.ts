@@ -97,4 +97,24 @@ describe("installAppMenu", () => {
     expect(menuMocks.submenuNew).toHaveBeenCalled();
     expect(menuMocks.setAsAppMenu).toHaveBeenCalledOnce();
   });
+
+  it("installs an Edit submenu with cut/copy/paste/select-all on non-Windows", async () => {
+    await installAppMenu({
+      newDocument: vi.fn(),
+      openDocument: vi.fn(),
+      saveAs: vi.fn(),
+    });
+
+    const submenuTexts = menuMocks.submenuNew.mock.calls.map(
+      ([options]) => (options as { text?: string }).text,
+    );
+    expect(submenuTexts).toContain("编辑");
+
+    const predefinedItems = menuMocks.predefinedNew.mock.calls.map(
+      ([options]) => (options as { item?: unknown }).item,
+    );
+    for (const item of ["Cut", "Copy", "Paste", "SelectAll"]) {
+      expect(predefinedItems).toContain(item);
+    }
+  });
 });

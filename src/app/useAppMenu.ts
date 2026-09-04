@@ -57,6 +57,13 @@ export async function installAppMenu(
     }),
   ];
 
+  const createEditItems = async () => [
+    await PredefinedMenuItem.new({ item: "Cut" }),
+    await PredefinedMenuItem.new({ item: "Copy" }),
+    await PredefinedMenuItem.new({ item: "Paste" }),
+    await PredefinedMenuItem.new({ item: "SelectAll" }),
+  ];
+
   if (isWindows()) {
     const menu = await Menu.new({ items: await createFileItems() });
     return {
@@ -78,6 +85,10 @@ export async function installAppMenu(
     text: "文件",
     items: await createFileItems(),
   });
+  const editSubmenu = await Submenu.new({
+    text: "编辑",
+    items: await createEditItems(),
+  });
 
   if (isMac) {
     const appSubmenu = await Submenu.new({
@@ -92,10 +103,12 @@ export async function installAppMenu(
         await PredefinedMenuItem.new({ item: "Quit" }),
       ],
     });
-    const menu = await Menu.new({ items: [appSubmenu, fileSubmenu] });
+    const menu = await Menu.new({
+      items: [appSubmenu, fileSubmenu, editSubmenu],
+    });
     await menu.setAsAppMenu();
   } else {
-    const menu = await Menu.new({ items: [fileSubmenu] });
+    const menu = await Menu.new({ items: [fileSubmenu, editSubmenu] });
     await menu.setAsAppMenu();
   }
 
