@@ -98,10 +98,12 @@ describe("HTML embedded preview root layout", () => {
       const body = host.shadowRoot?.querySelector(
         "[data-preview-html-body]",
       ) as HTMLElement;
+      const firstHeading = body.querySelector("h1") as HTMLElement;
       const card = body.querySelector(".card") as HTMLElement;
       const paneRect = pane.getBoundingClientRect();
       const hostRect = host.getBoundingClientRect();
       const bodyRect = body.getBoundingClientRect();
+      const firstHeadingRect = firstHeading.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
       const bodyStyle = getComputedStyle(body);
 
@@ -109,10 +111,13 @@ describe("HTML embedded preview root layout", () => {
         paneWidth: paneRect.width,
         hostWidth: hostRect.width,
         bodyWidth: bodyRect.width,
+        bodyTopGap: bodyRect.top - hostRect.top,
         bodyLeftGap: bodyRect.left - paneRect.left,
         bodyRightGap: paneRect.right - bodyRect.right,
+        firstHeadingTopGap: firstHeadingRect.top - bodyRect.top,
         cardLeftGap: cardRect.left - bodyRect.left,
         cardRightGap: bodyRect.right - cardRect.right,
+        bodyDisplay: bodyStyle.display,
         bodyMarginLeft: bodyStyle.marginLeft,
         bodyMarginRight: bodyStyle.marginRight,
         bodyMaxWidth: bodyStyle.maxWidth,
@@ -122,10 +127,13 @@ describe("HTML embedded preview root layout", () => {
 
     expect(layout.hostWidth).toBeGreaterThanOrEqual(layout.paneWidth - 1);
     expect(layout.bodyWidth).toBeGreaterThanOrEqual(layout.paneWidth - 1);
+    expect(Math.abs(layout.bodyTopGap)).toBeLessThanOrEqual(1);
     expect(Math.abs(layout.bodyLeftGap)).toBeLessThanOrEqual(1);
     expect(Math.abs(layout.bodyRightGap)).toBeLessThanOrEqual(1);
+    expect(layout.firstHeadingTopGap).toBeGreaterThan(0);
     expect(layout.cardLeftGap).toBeLessThan(40);
     expect(layout.cardRightGap).toBeLessThan(40);
+    expect(layout.bodyDisplay).toBe("flow-root");
     expect(layout.bodyMarginLeft).toBe("0px");
     expect(layout.bodyMarginRight).toBe("0px");
     expect(layout.bodyMaxWidth).toBe("none");

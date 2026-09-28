@@ -14,7 +14,9 @@ const PREVIEW_HTML_CHROME_CSS = `
   word-wrap: break-word;
 }
 [${PREVIEW_HTML_BODY_ATTR}] {
-  display: block;
+  /* Contain first/last child margins so the authored body background reaches
+     the embedded viewport edges instead of exposing the white host chrome. */
+  display: flow-root;
   box-sizing: border-box;
   min-height: 100%;
 }

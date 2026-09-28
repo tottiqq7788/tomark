@@ -96,6 +96,10 @@ describe("mountHtmlPreview", () => {
     const rootLayout = host.shadowRoot?.querySelector(
       'style[data-preview-html-root-layout="1"]',
     );
+    const chrome = host.shadowRoot?.querySelector(
+      'style[data-preview-html-chrome="1"]',
+    );
+    expect(chrome?.textContent).toContain("display: flow-root");
     expect(rootLayout).toBeTruthy();
     expect(rootLayout?.textContent).toContain("max-width: none !important");
     expect(rootLayout?.textContent).toContain("margin: 0 !important");
