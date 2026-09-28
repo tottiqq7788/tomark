@@ -14,7 +14,9 @@ const PREVIEW_HTML_CHROME_CSS = `
   word-wrap: break-word;
 }
 [${PREVIEW_HTML_BODY_ATTR}] {
-  min-height: 1px;
+  display: block;
+  box-sizing: border-box;
+  min-height: 100%;
 }
 .mermaid-diagram {
   margin: 1em 0;

@@ -45,16 +45,25 @@ describe("resolvePathAgainstDocument", () => {
 });
 
 describe("scopeHtmlAuthorCss", () => {
-  it("rewrites body/html/:root to host-scoped selectors", () => {
+  it("rewrites body to the inner preview body only, not :host", () => {
     const scoped = scopeHtmlAuthorCss(
-      "body { max-width: 42rem; margin: 2rem auto; } html { background: red; } :root { color: blue; } .card { padding: 1rem; }",
+      "body { max-width: 42rem; margin: 2rem auto; background: #f8fafc; } html { background: red; } :root { color: blue; } .card { padding: 1rem; }",
     );
-    expect(scoped).toContain(":host, [data-preview-html-body]");
+    expect(scoped).toContain("[data-preview-html-body]");
     expect(scoped).toContain("max-width: 42rem");
     expect(scoped).toContain(".card { padding: 1rem; }");
+    expect(scoped).not.toContain(":host, [data-preview-html-body]");
+    expect(scoped).not.toMatch(
+      /:host\s*,\s*\[data-preview-html-body\]/,
+    );
+    // body rules must not also target :host (avoids outer white chrome block).
+    expect(scoped).not.toMatch(
+      /:host[^{]*\[data-preview-html-body\][^{]*\{[^}]*max-width/,
+    );
     expect(scoped).not.toMatch(/(^|[^\w-])body\s*\{/);
     expect(scoped).not.toMatch(/(^|[^\w-])html\s*\{/);
     expect(scoped).not.toMatch(/:root\s*\{/);
+    expect(scoped).toMatch(/:host\s*\{\s*background:\s*red/);
   });
 });
 
@@ -76,6 +85,14 @@ describe("mountHtmlPreview", () => {
     expect(host.innerHTML).toBe("");
     expect(document.body.querySelector("style")).toBeNull();
     expect(getComputedStyle(document.body).maxWidth).not.toBe("42rem");
+
+    const styleText = [...(host.shadowRoot?.querySelectorAll("style") ?? [])]
+      .map((el) => el.textContent ?? "")
+      .join("\n");
+    expect(styleText).toContain("[data-preview-html-body]");
+    expect(styleText).not.toMatch(
+      /:host\s*,\s*\[data-preview-html-body\]/,
+    );
 
     unmountHtmlPreview(host);
     host.remove();

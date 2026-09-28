@@ -1723,7 +1723,10 @@ onBeforeUnmount(() => {
       v-else
       ref="fallbackContainer"
       class="preview-content"
-      :class="{ 'markdown-body': !htmlDocument }"
+      :class="{
+        'markdown-body': !htmlDocument,
+        'preview-html-host': htmlDocument,
+      }"
       data-testid="preview-html-fallback"
       v-html="htmlDocument ? undefined : html"
       @click="onFallbackClick"
@@ -1820,6 +1823,15 @@ onBeforeUnmount(() => {
 .preview-content {
   padding: 10px 28px 48px;
   max-width: 920px;
+}
+
+/* HTML documents fill the preview pane; author CSS owns page chrome. */
+.preview-content.preview-html-host {
+  padding: 0;
+  max-width: none;
+  width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
 }
 
 .preview-content :deep([data-anchor-id]),
