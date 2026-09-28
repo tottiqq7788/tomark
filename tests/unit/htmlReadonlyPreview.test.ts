@@ -93,6 +93,13 @@ describe("mountHtmlPreview", () => {
     expect(styleText).not.toMatch(
       /:host\s*,\s*\[data-preview-html-body\]/,
     );
+    const rootLayout = host.shadowRoot?.querySelector(
+      'style[data-preview-html-root-layout="1"]',
+    );
+    expect(rootLayout).toBeTruthy();
+    expect(rootLayout?.textContent).toContain("max-width: none !important");
+    expect(rootLayout?.textContent).toContain("margin: 0 !important");
+    expect(host.shadowRoot?.lastElementChild).toBe(rootLayout);
 
     unmountHtmlPreview(host);
     host.remove();

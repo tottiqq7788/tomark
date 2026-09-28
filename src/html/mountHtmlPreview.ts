@@ -56,6 +56,27 @@ const PREVIEW_HTML_CHROME_CSS = `
 }
 `;
 
+/**
+ * HTML documents are embedded in a split pane rather than owning a browser
+ * viewport. Keep root layout fluid so authored page-width caps do not turn the
+ * preview into a narrow island. Typography, colors, padding, backgrounds and
+ * all descendant rules remain authored CSS.
+ */
+const PREVIEW_HTML_ROOT_LAYOUT_CSS = `
+:host {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+[${PREVIEW_HTML_BODY_ATTR}] {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+`;
+
 export type MountedHtmlPreview = {
   host: HTMLElement;
   shadowRoot: ShadowRoot;
@@ -119,6 +140,14 @@ export function mountHtmlPreview(
   }
 
   shadow.appendChild(body);
+
+  // Append last so the embedded-viewport invariant wins over author root
+  // width/margin declarations without changing descendant layout.
+  const rootLayout = document.createElement("style");
+  rootLayout.setAttribute("data-preview-html-root-layout", "1");
+  rootLayout.textContent = PREVIEW_HTML_ROOT_LAYOUT_CSS;
+  shadow.appendChild(rootLayout);
+
   return { host, shadowRoot: shadow, body };
 }
 
