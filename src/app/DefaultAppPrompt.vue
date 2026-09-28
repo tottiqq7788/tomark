@@ -22,9 +22,12 @@ const emit = defineEmits<{
     data-testid="default-app-prompt"
   >
     <div class="default-app-card">
-      <h2 id="default-app-title">设置 Markdown 默认打开方式</h2>
+      <h2 id="default-app-title">设置默认打开方式</h2>
       <p>
-        tomark 已可打开 <code>.md</code> / <code>.markdown</code> 文件。建议将其设为系统默认应用，之后双击即可直接编辑。
+        tomark 已可打开
+        <code>.md</code> / <code>.markdown</code> /
+        <code>.html</code> / <code>.htm</code>
+        文件。建议将其设为系统默认应用，之后双击即可直接打开。
       </p>
       <p class="hint">{{ platformHint }}</p>
       <p v-if="statusMessage" class="status" role="status">{{ statusMessage }}</p>

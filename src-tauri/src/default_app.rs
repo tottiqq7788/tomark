@@ -1,4 +1,5 @@
-//! Request / guide setting tomark as the default Markdown handler.
+//! Request / guide setting tomark as the default handler for supported documents
+//! (Markdown + HTML).
 //!
 //! Windows and Linux cannot silently change defaults; they open the system UI.
 //! macOS uses NSWorkspace and may still show a system confirmation.
@@ -33,36 +34,19 @@ fn app_bundle_path() -> Result<std::path::PathBuf, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn request_macos_default() -> DefaultAppResult {
+fn set_default_for_uti(
+    app_url: &objc2_foundation::NSURL,
+    uti: &str,
+) -> Result<(), String> {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2_app_kit::NSWorkspace;
-    use objc2_foundation::{NSError, NSString, NSURL};
+    use objc2_foundation::{NSError, NSString};
     use objc2_uniform_type_identifiers::UTType;
     use std::sync::{Arc, Condvar, Mutex};
 
-    let app_path = match app_bundle_path() {
-        Ok(path) => path,
-        Err(message) => {
-            return DefaultAppResult {
-                ok: false,
-                message,
-                opened_settings: false,
-            };
-        }
-    };
-
-    let path_str = app_path.to_string_lossy();
-    let app_url = NSURL::fileURLWithPath(&NSString::from_str(path_str.as_ref()));
-
-    let Some(content_type) =
-        UTType::typeWithIdentifier(&NSString::from_str("net.daringfireball.markdown"))
-    else {
-        return DefaultAppResult {
-            ok: false,
-            message: "系统不支持 Markdown UTI".into(),
-            opened_settings: false,
-        };
+    let Some(content_type) = UTType::typeWithIdentifier(&NSString::from_str(uti)) else {
+        return Err(format!("系统不支持内容类型：{uti}"));
     };
 
     let pair = Arc::new((Mutex::new(None::<Result<(), String>>), Condvar::new()));
@@ -82,7 +66,7 @@ fn request_macos_default() -> DefaultAppResult {
 
     let workspace = NSWorkspace::sharedWorkspace();
     workspace.setDefaultApplicationAtURL_toOpenContentType_completionHandler(
-        &app_url,
+        app_url,
         &content_type,
         Some(&*completion),
     );
@@ -92,16 +76,53 @@ fn request_macos_default() -> DefaultAppResult {
     while guard.is_none() {
         guard = cvar.wait(guard).unwrap();
     }
+    guard.take().unwrap()
+}
 
-    match guard.take().unwrap() {
-        Ok(()) => DefaultAppResult {
+#[cfg(target_os = "macos")]
+fn request_macos_default() -> DefaultAppResult {
+    use objc2_foundation::{NSString, NSURL};
+
+    let app_path = match app_bundle_path() {
+        Ok(path) => path,
+        Err(message) => {
+            return DefaultAppResult {
+                ok: false,
+                message,
+                opened_settings: false,
+            };
+        }
+    };
+
+    let path_str = app_path.to_string_lossy();
+    let app_url = NSURL::fileURLWithPath(&NSString::from_str(path_str.as_ref()));
+
+    const MARKDOWN_UTI: &str = "net.daringfireball.markdown";
+    const HTML_UTI: &str = "public.html";
+
+    let markdown = set_default_for_uti(&app_url, MARKDOWN_UTI);
+    let html = set_default_for_uti(&app_url, HTML_UTI);
+
+    match (markdown, html) {
+        (Ok(()), Ok(())) => DefaultAppResult {
             ok: true,
-            message: "已请求将 tomark 设为 Markdown 默认应用（系统可能仍需确认）".into(),
+            message: "已请求将 tomark 设为 Markdown 与 HTML 默认应用（系统可能仍需确认）"
+                .into(),
             opened_settings: false,
         },
-        Err(message) => DefaultAppResult {
+        (Ok(()), Err(html_err)) => DefaultAppResult {
             ok: false,
-            message,
+            message: format!("Markdown 已请求成功，但 HTML 失败：{html_err}"),
+            opened_settings: false,
+        },
+        (Err(md_err), Ok(())) => DefaultAppResult {
+            ok: false,
+            message: format!("HTML 已请求成功，但 Markdown 失败：{md_err}"),
+            opened_settings: false,
+        },
+        (Err(md_err), Err(html_err)) => DefaultAppResult {
+            ok: false,
+            message: format!("设置默认应用失败：Markdown：{md_err}；HTML：{html_err}"),
             opened_settings: false,
         },
     }
@@ -120,7 +141,7 @@ fn request_windows_default() -> DefaultAppResult {
     {
         Ok(_) => DefaultAppResult {
             ok: true,
-            message: "已打开 Windows 默认应用设置，请搜索 .md 并选择 tomark".into(),
+            message: "已打开 Windows 默认应用设置，请搜索 .md 或 .html 并选择 tomark".into(),
             opened_settings: true,
         },
         Err(err) => DefaultAppResult {
@@ -142,20 +163,20 @@ fn request_linux_default() -> DefaultAppResult {
     {
         return DefaultAppResult {
             ok: true,
-            message: "已尝试打开系统默认应用设置，请将 Markdown 关联到 tomark".into(),
+            message: "已尝试打开系统默认应用设置，请将 .md / .html 关联到 tomark".into(),
             opened_settings: true,
         };
     }
 
     DefaultAppResult {
         ok: false,
-        message: "请在系统设置中将 .md 的默认应用设为 tomark".into(),
+        message: "请在系统设置中将 .md / .markdown / .html / .htm 的默认应用设为 tomark".into(),
         opened_settings: false,
     }
 }
 
 #[tauri::command]
-pub fn request_default_markdown_app<R: Runtime>(_app: AppHandle<R>) -> DefaultAppResult {
+pub fn request_default_document_app<R: Runtime>(_app: AppHandle<R>) -> DefaultAppResult {
     #[cfg(target_os = "macos")]
     {
         let _ = _app;
@@ -180,4 +201,10 @@ pub fn request_default_markdown_app<R: Runtime>(_app: AppHandle<R>) -> DefaultAp
             opened_settings: false,
         }
     }
+}
+
+/// Backward-compatible alias used by older invoke sites during migration.
+#[tauri::command]
+pub fn request_default_markdown_app<R: Runtime>(app: AppHandle<R>) -> DefaultAppResult {
+    request_default_document_app(app)
 }

@@ -1,7 +1,9 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { MENU_ACTION_EVENT, type MenuActionId } from "./useAppMenu";
 
 export type ShellLifecycleSession = {
+  path: Ref<string | null>;
   dirty: Ref<boolean>;
   saving: Ref<boolean>;
   dirtyDialogOpen: Ref<boolean>;
@@ -53,6 +55,7 @@ export function useShellLifecycle(
 
   let unlistenCloseRequested: UnlistenFn | null = null;
   let unlistenMenu: UnlistenFn | null = null;
+  let unlistenMenuAction: UnlistenFn | null = null;
   let unlistenAppExitRequested: UnlistenFn | null = null;
   let unlistenOpenFile: UnlistenFn | null = null;
   let unmounted = false;
@@ -63,6 +66,14 @@ export function useShellLifecycle(
 
   async function flushPreviewEdits() {
     await preview.flushEditSession?.();
+  }
+
+  function isFileOpsBlocked() {
+    return (
+      session.saving.value ||
+      session.dirtyDialogOpen.value ||
+      Boolean(options.isBlocked?.())
+    );
   }
 
   async function handleExternalOpenPath(filePath: string) {
@@ -79,6 +90,38 @@ export function useShellLifecycle(
     await openInFlight;
   }
 
+  async function handleMenuAction(action: MenuActionId) {
+    if (unmounted || isFileOpsBlocked()) {
+      return;
+    }
+    await flushPreviewEdits();
+    switch (action) {
+      case "file-new":
+        session.newDocument();
+        break;
+      case "file-open":
+        session.openDocument();
+        break;
+      case "file-save-as":
+        session.saveAs();
+        break;
+    }
+  }
+
+  async function syncRegisteredDocumentPath() {
+    try {
+      const { isTauri, invoke } = await import("@tauri-apps/api/core");
+      if (!isTauri() || unmounted) {
+        return;
+      }
+      await invoke("register_window_document", {
+        path: session.path.value,
+      });
+    } catch {
+      // Registration is best-effort for same-path focus.
+    }
+  }
+
   async function onAppExitRequested() {
     if (appExitInFlight || unmounted) {
       return;
@@ -86,19 +129,33 @@ export function useShellLifecycle(
     appExitInFlight = true;
     try {
       await flushPreviewEdits();
+      const { invoke } = await import("@tauri-apps/api/core");
       if (!(await session.guardDirty()) || unmounted) {
+        await invoke("cancel_app_exit");
         return;
       }
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("confirm_app_exit");
+      await invoke("confirm_window_exit_ready");
     } catch (error) {
       session.statusMessage.value = `退出应用失败：${
         error instanceof Error ? error.message : String(error)
       }`;
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("cancel_app_exit");
+      } catch {
+        // Ignore secondary cancel failures.
+      }
     } finally {
       appExitInFlight = false;
     }
   }
+
+  watch(
+    () => session.path.value,
+    () => {
+      void syncRegisteredDocumentPath();
+    },
+  );
 
   onMounted(async () => {
     if (import.meta.env.VITE_WDIO === "1") {
@@ -412,19 +469,10 @@ export function useShellLifecycle(
         return;
       }
       const installation = await installAppMenu({
-        newDocument: () => {
-          void flushPreviewEdits().then(() => session.newDocument());
-        },
-        openDocument: () => {
-          void flushPreviewEdits().then(() => session.openDocument());
-        },
-        saveAs: () => {
-          void flushPreviewEdits().then(() => session.saveAs());
-        },
-        isBlocked: () =>
-          session.saving.value ||
-          session.dirtyDialogOpen.value ||
-          Boolean(options.isBlocked?.()),
+        isBlocked: () => isFileOpsBlocked(),
+        newDocument: () => undefined,
+        openDocument: () => undefined,
+        saveAs: () => undefined,
       });
       if (unmounted) {
         installation.dispose();
@@ -443,6 +491,19 @@ export function useShellLifecycle(
         error instanceof Error ? error.message : String(error)
       }`;
     }
+
+    try {
+      unlistenMenuAction = await listen<{ action: MenuActionId }>(
+        MENU_ACTION_EVENT,
+        (event) => {
+          void handleMenuAction(event.payload.action);
+        },
+      );
+    } catch {
+      // Browser / non-Tauri: menu actions unavailable.
+    }
+
+    void syncRegisteredDocumentPath();
 
     if (unmounted) {
       return;
@@ -489,9 +550,17 @@ export function useShellLifecycle(
     }
     unlistenCloseRequested?.();
     unlistenMenu?.();
+    unlistenMenuAction?.();
     popupFileMenu.value = null;
     unlistenAppExitRequested?.();
     unlistenOpenFile?.();
+    void import("@tauri-apps/api/core")
+      .then(({ isTauri, invoke }) => {
+        if (isTauri()) {
+          return invoke("unregister_window_document");
+        }
+      })
+      .catch(() => undefined);
     session.dispose();
     preview.refreshPreview.cancel();
     if (import.meta.env.VITE_WDIO === "1") {

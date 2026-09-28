@@ -14,7 +14,8 @@
           "identifier": "e2e",
           "description": "Capabilities for WDIO embedded E2E builds",
           "windows": [
-            "main"
+            "main",
+            "doc-*"
           ],
           "permissions": [
             "core:default",
@@ -24,6 +25,10 @@
             "core:window:allow-toggle-maximize",
             "core:window:allow-is-maximized",
             "core:window:allow-start-dragging",
+            "core:window:allow-is-focused",
+            "core:window:allow-get-all-windows",
+            "core:event:allow-emit",
+            "core:event:allow-emit-to",
             "dialog:default",
             "fs:allow-read-text-file",
             "fs:allow-read-file",
@@ -38,6 +43,11 @@
             "allow-load-markdown-document",
             "allow-save-markdown-document",
             "allow-confirm-app-exit",
+            "allow-acknowledge-open-file-listener",
+            "allow-register-window-document",
+            "allow-unregister-window-document",
+            "allow-confirm-window-exit-ready",
+            "allow-cancel-app-exit",
             "opener:allow-open-url",
             "opener:allow-default-urls",
             "wdio:default",

@@ -12,6 +12,60 @@ export type MermaidModule = typeof MermaidApi;
 type MermaidLoader = () => Promise<{ default: MermaidModule }>;
 
 const MERMAID_CODE_SELECTOR = "pre > code.language-mermaid";
+const MERMAID_DIV_SELECTOR = "div.mermaid";
+
+function isMermaidLanguage(className: string | null): boolean {
+  if (!className) {
+    return false;
+  }
+  return className
+    .split(/\s+/)
+    .some((token) => token.toLowerCase() === "language-mermaid");
+}
+
+function collectMermaidBlocks(root: ParentNode): Array<{
+  host: HTMLElement;
+  source: string;
+}> {
+  const blocks: Array<{ host: HTMLElement; source: string }> = [];
+  const seen = new Set<HTMLElement>();
+
+  const codeNodes = root.querySelectorAll(MERMAID_CODE_SELECTOR);
+  for (const node of codeNodes) {
+    if (!(node instanceof HTMLElement)) {
+      continue;
+    }
+    if (!isMermaidLanguage(node.getAttribute("class"))) {
+      continue;
+    }
+    const pre = node.parentElement;
+    if (!(pre instanceof HTMLPreElement)) {
+      continue;
+    }
+    if (seen.has(pre)) {
+      continue;
+    }
+    seen.add(pre);
+    blocks.push({ host: pre, source: node.textContent ?? "" });
+  }
+
+  const divNodes = root.querySelectorAll(MERMAID_DIV_SELECTOR);
+  for (const node of divNodes) {
+    if (!(node instanceof HTMLElement)) {
+      continue;
+    }
+    if (node.getAttribute("data-mermaid") === "1") {
+      continue;
+    }
+    if (seen.has(node)) {
+      continue;
+    }
+    seen.add(node);
+    blocks.push({ host: node, source: node.textContent ?? "" });
+  }
+
+  return blocks;
+}
 
 let mermaidPromise: Promise<MermaidModule> | null = null;
 let mermaidLoader: MermaidLoader = () =>
@@ -32,39 +86,6 @@ export function __setMermaidLoaderForTests(loader: MermaidLoader | null) {
 export function __resetMermaidStateForTests() {
   mermaidPromise = null;
   __resetMermaidGenerationForTests();
-}
-
-function isMermaidLanguage(className: string | null): boolean {
-  if (!className) {
-    return false;
-  }
-  return className
-    .split(/\s+/)
-    .some((token) => token.toLowerCase() === "language-mermaid");
-}
-
-function collectMermaidBlocks(root: ParentNode): Array<{
-  pre: HTMLPreElement;
-  code: HTMLElement;
-  source: string;
-}> {
-  const nodes = root.querySelectorAll(MERMAID_CODE_SELECTOR);
-  const blocks: Array<{ pre: HTMLPreElement; code: HTMLElement; source: string }> =
-    [];
-  for (const node of nodes) {
-    if (!(node instanceof HTMLElement)) {
-      continue;
-    }
-    if (!isMermaidLanguage(node.getAttribute("class"))) {
-      continue;
-    }
-    const pre = node.parentElement;
-    if (!(pre instanceof HTMLPreElement)) {
-      continue;
-    }
-    blocks.push({ pre, code: node, source: node.textContent ?? "" });
-  }
-  return blocks;
 }
 
 async function getMermaid(): Promise<MermaidModule> {
@@ -229,29 +250,29 @@ function buildSuccessContent(
 }
 
 function buildErrorBlock(
-  pre: HTMLPreElement,
+  host: HTMLElement,
   source: string,
   message: string,
 ): HTMLElement {
   const wrapper = buildErrorContent(source, message);
-  copyAnchorAttrs(pre, wrapper);
+  copyAnchorAttrs(host, wrapper);
   return wrapper;
 }
 
 function buildSuccessBlock(
-  pre: HTMLPreElement,
+  host: HTMLElement,
   svg: string,
   source: string,
 ): HTMLElement {
-  const ranges = resolveBodyRangeFromHost(pre, source);
+  const ranges = resolveBodyRangeFromHost(host, source);
   const wrapper = buildSuccessContent(svg, source, {
-    sourceLine: parseSourceLine(pre.getAttribute("data-source-line")),
+    sourceLine: parseSourceLine(host.getAttribute("data-source-line")),
     fenceFrom: ranges.fenceFrom,
     fenceTo: ranges.fenceTo,
     bodyFrom: ranges.bodyFrom,
     bodyTo: ranges.bodyTo,
   });
-  copyAnchorAttrs(pre, wrapper);
+  copyAnchorAttrs(host, wrapper);
   return wrapper;
 }
 
@@ -385,12 +406,12 @@ export async function renderMermaidInRoot(
     if (generation !== currentMermaidGeneration()) {
       return false;
     }
-    for (const { pre, source } of blocks) {
-      if (!pre.isConnected) {
+    for (const { host, source } of blocks) {
+      if (!host.isConnected) {
         continue;
       }
-      pre.replaceWith(
-        buildErrorBlock(pre, source, `无法加载 Mermaid：${errorMessage(err)}`),
+      host.replaceWith(
+        buildErrorBlock(host, source, `无法加载 Mermaid：${errorMessage(err)}`),
       );
     }
     return generation === currentMermaidGeneration();
@@ -404,22 +425,22 @@ export async function renderMermaidInRoot(
     if (generation !== currentMermaidGeneration()) {
       return false;
     }
-    const { pre, source } = blocks[index];
-    if (!pre.isConnected) {
+    const { host, source } = blocks[index];
+    if (!host.isConnected) {
       continue;
     }
     const id = `tomark-mermaid-${generation}-${index}`;
     try {
       const { svg } = await mermaid.render(id, source);
-      if (generation !== currentMermaidGeneration() || !pre.isConnected) {
+      if (generation !== currentMermaidGeneration() || !host.isConnected) {
         return false;
       }
-      pre.replaceWith(buildSuccessBlock(pre, svg, source));
+      host.replaceWith(buildSuccessBlock(host, svg, source));
     } catch (err) {
-      if (generation !== currentMermaidGeneration() || !pre.isConnected) {
+      if (generation !== currentMermaidGeneration() || !host.isConnected) {
         return false;
       }
-      pre.replaceWith(buildErrorBlock(pre, source, errorMessage(err)));
+      host.replaceWith(buildErrorBlock(host, source, errorMessage(err)));
     }
   }
 
@@ -444,34 +465,34 @@ export async function renderMermaidForExport(
     mermaid = await getMermaid();
   } catch (err) {
     const message = `无法加载 Mermaid：${errorMessage(err)}`;
-    for (const { pre, source } of blocks) {
-      if (!pre.isConnected) {
+    for (const { host, source } of blocks) {
+      if (!host.isConnected) {
         continue;
       }
-      pre.replaceWith(buildErrorBlock(pre, source, message));
+      host.replaceWith(buildErrorBlock(host, source, message));
       failures.push(message);
     }
     return failures;
   }
 
   for (let index = 0; index < blocks.length; index += 1) {
-    const { pre, source } = blocks[index];
-    if (!pre.isConnected) {
+    const { host, source } = blocks[index];
+    if (!host.isConnected) {
       continue;
     }
     const id = `tomark-export-mermaid-${Date.now()}-${index}`;
     try {
       const { svg } = await mermaid.render(id, source);
-      if (!pre.isConnected) {
+      if (!host.isConnected) {
         continue;
       }
-      pre.replaceWith(buildSuccessBlock(pre, svg, source));
+      host.replaceWith(buildSuccessBlock(host, svg, source));
     } catch (err) {
-      if (!pre.isConnected) {
+      if (!host.isConnected) {
         continue;
       }
       const message = errorMessage(err);
-      pre.replaceWith(buildErrorBlock(pre, source, message));
+      host.replaceWith(buildErrorBlock(host, source, message));
       failures.push(message);
     }
   }

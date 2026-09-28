@@ -24,6 +24,7 @@ describe("useDefaultAppSetup helpers", () => {
     const storage = {
       getItem: vi.fn(() => null),
       setItem: vi.fn(),
+      removeItem: vi.fn(),
     } as unknown as Storage;
 
     expect(
@@ -60,22 +61,44 @@ describe("useDefaultAppSetup helpers", () => {
     ).toBe(false);
   });
 
-  it("persists prompt dismissal", () => {
+  it("re-prompts when only the legacy v1 key was seen", () => {
+    const storage = {
+      getItem: vi.fn((key: string) =>
+        key === "tomark.defaultAppPrompt.v1" ? "1" : null,
+      ),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    } as unknown as Storage;
+
+    expect(
+      shouldAutoShowDefaultAppPrompt({
+        isTauri: true,
+        isDev: false,
+        storage,
+      }),
+    ).toBe(true);
+  });
+
+  it("persists prompt dismissal on v2 key", () => {
     const setItem = vi.fn();
-    markDefaultAppPromptSeen({ setItem } as unknown as Storage);
+    const removeItem = vi.fn();
+    markDefaultAppPromptSeen({ setItem, removeItem } as unknown as Storage);
     expect(setItem).toHaveBeenCalledWith(DEFAULT_APP_PROMPT_STORAGE_KEY, "1");
+    expect(removeItem).toHaveBeenCalledWith("tomark.defaultAppPrompt.v1");
   });
 
   it("closes the prompt after a successful default-app request", async () => {
     invoke.mockResolvedValue({
       ok: true,
-      message: "已请求将 tomark 设为 Markdown 默认应用",
+      message: "已请求将 tomark 设为 Markdown 与 HTML 默认应用",
       openedSettings: false,
     });
     const setItem = vi.fn();
+    const removeItem = vi.fn();
     const storage = {
       getItem: vi.fn(() => null),
       setItem,
+      removeItem,
     } as unknown as Storage;
 
     const scope = effectScope();
@@ -88,8 +111,10 @@ describe("useDefaultAppSetup helpers", () => {
 
     const result = await setup!.requestDefaultApp();
     expect(result.ok).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("request_default_document_app");
     expect(setup!.open.value).toBe(false);
     expect(setItem).toHaveBeenCalledWith(DEFAULT_APP_PROMPT_STORAGE_KEY, "1");
+    expect(setup!.platformHint.value).toMatch(/\.md|\.html|Markdown|HTML/);
     scope.stop();
   });
 
@@ -102,6 +127,7 @@ describe("useDefaultAppSetup helpers", () => {
     const storage = {
       getItem: vi.fn(() => null),
       setItem: vi.fn(),
+      removeItem: vi.fn(),
     } as unknown as Storage;
 
     const scope = effectScope();

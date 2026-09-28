@@ -1,4 +1,24 @@
 [[permission]]
 identifier = "allow-acknowledge-open-file-listener"
-description = "Allows the frontend to acknowledge OS file-open listeners and drain queued paths."
+description = "Allows the frontend to acknowledge OS file-open listeners and drain queued paths for the current window."
 commands.allow = ["acknowledge_open_file_listener"]
+
+[[permission]]
+identifier = "allow-register-window-document"
+description = "Allows the frontend to register the document path shown in the current window."
+commands.allow = ["register_window_document"]
+
+[[permission]]
+identifier = "allow-unregister-window-document"
+description = "Allows the frontend to clear the document path registration when a window unmounts."
+commands.allow = ["unregister_window_document"]
+
+[[permission]]
+identifier = "allow-confirm-window-exit-ready"
+description = "Allows a window to report it is ready for coordinated application exit."
+commands.allow = ["confirm_window_exit_ready"]
+
+[[permission]]
+identifier = "allow-cancel-app-exit"
+description = "Allows a window to cancel a coordinated application exit."
+commands.allow = ["cancel_app_exit"]

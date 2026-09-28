@@ -1,5 +1,6 @@
 import { debounce } from "@/shared/debounce";
 import type { PreviewAnchor, RenderResult } from "@/shared/types";
+import { documentKindFromPath } from "@/shared/documentKind";
 import {
   buildEditableProjection,
   type EditableProjection,
@@ -13,7 +14,10 @@ type PreviewHandle = {
 
 export type PreviewRenderMode = "editable" | "fallback";
 
-export function usePreviewBridge(content: Ref<string>) {
+export function usePreviewBridge(
+  content: Ref<string>,
+  documentPath?: Ref<string | null>,
+) {
   const previewRef = ref<PreviewHandle | null>(null);
   const html = ref("");
   const lineToAnchor = ref<Map<number, PreviewAnchor>>(new Map());
@@ -27,6 +31,7 @@ export function usePreviewBridge(content: Ref<string>) {
   const selectionRecovery = ref<{ anchor: number; head: number } | null>(null);
 
   let renderMarkdownFn: ((source: string) => RenderResult) | null = null;
+  let renderHtmlFn: ((source: string) => RenderResult) | null = null;
   let previewVersion = 0;
   let pendingLocateLine: number | null = null;
   let locateGeneration = 0;
@@ -34,12 +39,24 @@ export function usePreviewBridge(content: Ref<string>) {
   let ownEditDepth = 0;
   let paused = false;
 
+  function currentKind() {
+    return documentKindFromPath(documentPath?.value ?? null);
+  }
+
   async function ensureMarkdown() {
     if (!renderMarkdownFn) {
       const module = await import("@/markdown/renderMarkdown");
       renderMarkdownFn = module.renderMarkdown;
     }
     return renderMarkdownFn;
+  }
+
+  async function ensureHtml() {
+    if (!renderHtmlFn) {
+      const module = await import("@/html/renderHtmlDocument");
+      renderHtmlFn = module.renderHtmlDocument;
+    }
+    return renderHtmlFn;
   }
 
   function projectionBlockType(nodeType: string): string {
@@ -162,6 +179,24 @@ export function usePreviewBridge(content: Ref<string>) {
         }
       }
 
+      if (currentKind() === "html") {
+        const renderHtml = await ensureHtml();
+        if (version !== previewVersion) {
+          return false;
+        }
+        const result = renderHtml(source);
+        if (version !== previewVersion) {
+          return false;
+        }
+        html.value = result.html;
+        lineToAnchor.value = result.lineToAnchor;
+        renderedSource.value = source;
+        projection.value = null;
+        renderMode.value = "fallback";
+        previewError.value = null;
+        return true;
+      }
+
       const preferEditable = options?.preferEditable !== false;
       if (preferEditable) {
         const ok = applyEditableProjection(source, {
@@ -250,6 +285,16 @@ export function usePreviewBridge(content: Ref<string>) {
     },
     { immediate: true },
   );
+
+  if (documentPath) {
+    watch(
+      () => documentPath.value,
+      () => {
+        refreshPreview.cancel();
+        void renderPreview(content.value, { force: true });
+      },
+    );
+  }
 
   onBeforeUnmount(() => {
     refreshPreview.cancel();

@@ -1,4 +1,9 @@
 [[permission]]
+identifier = "allow-request-default-document-app"
+description = "Allows requesting or guiding the user to set tomark as the default app for Markdown and HTML documents."
+commands.allow = ["request_default_document_app", "request_default_markdown_app"]
+
+[[permission]]
 identifier = "allow-request-default-markdown-app"
-description = "Allows requesting or guiding the user to set tomark as the default Markdown app."
-commands.allow = ["request_default_markdown_app"]
+description = "Deprecated alias; prefer allow-request-default-document-app."
+commands.allow = ["request_default_document_app", "request_default_markdown_app"]

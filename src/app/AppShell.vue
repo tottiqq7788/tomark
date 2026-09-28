@@ -22,12 +22,14 @@ import { usePreviewBridge } from "./usePreviewBridge";
 import { usePreviewEditBridge } from "./usePreviewEditBridge";
 import { usePaneSplit } from "./usePaneSplit";
 import { useViewMode } from "./useViewMode";
+import { useDocumentLayout } from "./useDocumentLayout";
 import { useToolbarTitle } from "./useToolbarTitle";
 import { useDocumentStats } from "./useDocumentStats";
 import { usePaneLocate } from "./usePaneLocate";
 import { useShellLifecycle } from "./useShellLifecycle";
 import { useDefaultAppSetup } from "./useDefaultAppSetup";
 import { createEditorPasteImageHandler } from "./useEditorPasteImage";
+import { isHtmlPath } from "@/shared/documentKind";
 import { isMacOS } from "@/shared/isMacOS";
 import { isWindows } from "@/shared/isWindows";
 import { useWindowsTitlebar } from "./useWindowsTitlebar";
@@ -72,7 +74,7 @@ const {
   dispose,
 } = useDocumentSession();
 
-const onPasteImage = createEditorPasteImageHandler({
+const pasteImageHandler = createEditorPasteImageHandler({
   getDocumentPath: () => path.value,
   ensureDocumentSaved: () => saveAs(),
   showError: async (title, error) => {
@@ -81,7 +83,17 @@ const onPasteImage = createEditorPasteImageHandler({
   },
 });
 
-const preview = usePreviewBridge(content);
+const onPasteImage = async (
+  clipboardData: DataTransfer | null | undefined,
+  view: import("@codemirror/view").EditorView,
+) => {
+  if (isHtmlPath(path.value)) {
+    return false;
+  }
+  return pasteImageHandler(clipboardData, view);
+};
+
+const preview = usePreviewBridge(content, path);
 const previewHtml = preview.html;
 const previewLineToAnchor = preview.lineToAnchor;
 const previewRenderedSource = preview.renderedSource;
@@ -93,9 +105,11 @@ const previewSelectionRecovery = preview.selectionRecovery;
 const {
   containerRef,
   dragging,
+  editorRatio,
   gridTemplateColumns: splitGridTemplateColumns,
   startDragging,
   nudgeRatio,
+  setRatio: setEditorRatio,
 } = usePaneSplit();
 
 const {
@@ -104,8 +118,17 @@ const {
   isSourceVisible,
   isPreviewVisible,
   showSplitter,
+  setMode: setViewMode,
   cycle: cycleViewMode,
 } = useViewMode();
+
+useDocumentLayout({
+  path,
+  viewMode,
+  editorRatio,
+  setViewMode,
+  setEditorRatio,
+});
 
 const panesGridTemplateColumns = computed(() => {
   if (!showSplitter.value) {
@@ -331,6 +354,7 @@ const editBridge = usePreviewEditBridge({
 
 const { fileOpsViaMenu, popupFileMenu } = useShellLifecycle(
   {
+    path,
     dirty,
     saving,
     dirtyDialogOpen,

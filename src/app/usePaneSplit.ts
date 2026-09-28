@@ -80,6 +80,10 @@ export function usePaneSplit(options?: {
     editorRatio.value = clampEditorRatio(editorRatio.value + delta);
   }
 
+  function setRatio(ratio: number) {
+    editorRatio.value = clampEditorRatio(ratio);
+  }
+
   onBeforeUnmount(stopDragging);
 
   return {
@@ -90,6 +94,7 @@ export function usePaneSplit(options?: {
     startDragging,
     stopDragging,
     nudgeRatio,
+    setRatio,
     setRatioFromClientX,
   };
 }

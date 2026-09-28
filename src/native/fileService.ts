@@ -20,6 +20,10 @@ const FILTERS = [
     name: "Markdown",
     extensions: ["md", "markdown"],
   },
+  {
+    name: "HTML",
+    extensions: ["html", "htm"],
+  },
 ];
 
 type NativeLoadedDocument = {

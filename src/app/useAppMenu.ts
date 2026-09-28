@@ -1,6 +1,10 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { isWindows } from "@/shared/isWindows";
 
+export const MENU_ACTION_EVENT = "tomark-menu-action";
+
+export type MenuActionId = "file-new" | "file-open" | "file-save-as";
+
 export interface AppMenuHandlers {
   newDocument: () => void | Promise<void>;
   openDocument: () => void | Promise<void>;
@@ -16,23 +20,36 @@ export interface AppMenuInstallation {
   dispose: UnlistenFn;
 }
 
+async function emitMenuActionToFocused(action: MenuActionId) {
+  const [{ getAllWindows, getCurrentWindow }, { emitTo }] = await Promise.all([
+    import("@tauri-apps/api/window"),
+    import("@tauri-apps/api/event"),
+  ]);
+  const windows = await getAllWindows();
+  for (const window of windows) {
+    if (await window.isFocused()) {
+      await emitTo(window.label, MENU_ACTION_EVENT, { action });
+      return;
+    }
+  }
+  await emitTo(getCurrentWindow().label, MENU_ACTION_EVENT, { action });
+}
+
 /**
  * Installs the platform menu surface. macOS/Linux use the native app menu;
  * Windows exposes a native popup for the custom one-line titlebar.
+ * Actions are routed to the focused document window.
  */
 export async function installAppMenu(
-  handlers: AppMenuHandlers,
+  _handlers: AppMenuHandlers,
 ): Promise<AppMenuInstallation> {
   const { Menu, MenuItem, PredefinedMenuItem, Submenu } = await import(
     "@tauri-apps/api/menu"
   );
   const isMac = navigator.userAgent.includes("Mac");
 
-  const run = (action: () => void | Promise<void>) => {
-    if (handlers.isBlocked?.()) {
-      return;
-    }
-    void action();
+  const run = (action: MenuActionId) => {
+    void emitMenuActionToFocused(action);
   };
 
   const createFileItems = async () => [
@@ -40,20 +57,20 @@ export async function installAppMenu(
       id: "file-new",
       text: "新建",
       accelerator: "CmdOrCtrl+N",
-      action: () => run(handlers.newDocument),
+      action: () => run("file-new"),
     }),
     await MenuItem.new({
       id: "file-open",
       text: "打开…",
       accelerator: "CmdOrCtrl+O",
-      action: () => run(handlers.openDocument),
+      action: () => run("file-open"),
     }),
     await PredefinedMenuItem.new({ item: "Separator" }),
     await MenuItem.new({
       id: "file-save-as",
       text: "另存为…",
       accelerator: "CmdOrCtrl+Shift+S",
-      action: () => run(handlers.saveAs),
+      action: () => run("file-save-as"),
     }),
   ];
 

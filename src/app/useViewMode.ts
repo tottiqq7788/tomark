@@ -32,6 +32,10 @@ export function useViewMode(initial: ViewMode = "split") {
   );
   const showSplitter = computed(() => mode.value === "split");
 
+  function setMode(next: ViewMode) {
+    mode.value = next;
+  }
+
   function cycle() {
     mode.value = nextViewMode(mode.value);
   }
@@ -42,6 +46,7 @@ export function useViewMode(initial: ViewMode = "split") {
     isSourceVisible,
     isPreviewVisible,
     showSplitter,
+    setMode,
     cycle,
   };
 }

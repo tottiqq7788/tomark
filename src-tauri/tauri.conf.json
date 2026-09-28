@@ -52,6 +52,20 @@
         "contentTypes": [
           "net.daringfireball.markdown"
         ]
+      },
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "HTML",
+        "description": "HTML document",
+        "mimeType": "text/html",
+        "role": "Editor",
+        "rank": "Default",
+        "contentTypes": [
+          "public.html"
+        ]
       }
     ]
   },

@@ -7,7 +7,9 @@ export type DefaultAppResult = {
   openedSettings: boolean;
 };
 
-export const DEFAULT_APP_PROMPT_STORAGE_KEY = "tomark.defaultAppPrompt.v1";
+/** v2: prompt now covers Markdown + HTML; re-show once for users who dismissed v1. */
+export const DEFAULT_APP_PROMPT_STORAGE_KEY = "tomark.defaultAppPrompt.v2";
+export const DEFAULT_APP_PROMPT_LEGACY_STORAGE_KEY = "tomark.defaultAppPrompt.v1";
 
 export function shouldAutoShowDefaultAppPrompt(options: {
   isTauri: boolean;
@@ -27,6 +29,8 @@ export function shouldAutoShowDefaultAppPrompt(options: {
 export function markDefaultAppPromptSeen(storage?: Storage | null) {
   try {
     storage?.setItem(DEFAULT_APP_PROMPT_STORAGE_KEY, "1");
+    // Clear legacy key so it cannot confuse future migrations.
+    storage?.removeItem?.(DEFAULT_APP_PROMPT_LEGACY_STORAGE_KEY);
   } catch {
     // Ignore quota / private mode failures.
   }
@@ -47,12 +51,12 @@ export function useDefaultAppSetup(options?: {
     const platform =
       typeof navigator !== "undefined" ? navigator.platform.toLowerCase() : "";
     if (platform.includes("mac")) {
-      return "点击后系统可能弹出确认，允许后即可将 tomark 设为 Markdown 默认应用。";
+      return "点击后系统可能弹出确认，允许后即可将 tomark 设为 Markdown 与 HTML 的默认应用。";
     }
     if (platform.includes("win")) {
-      return "将打开 Windows 默认应用设置，请搜索 .md 并选择 tomark。";
+      return "将打开 Windows 默认应用设置，请搜索 .md 或 .html 并选择 tomark。";
     }
-    return "请在系统设置中将 .md / .markdown 的默认应用设为 tomark。";
+    return "请在系统设置中将 .md / .markdown / .html / .htm 的默认应用设为 tomark。";
   });
 
   function dismissPrompt() {
@@ -69,7 +73,7 @@ export function useDefaultAppSetup(options?: {
     statusMessage.value = "";
     try {
       const result = await invoke<DefaultAppResult>(
-        "request_default_markdown_app",
+        "request_default_document_app",
       );
       // OS APIs only report that we requested / opened settings — not a verified
       // default-handler state. Close after a successful handoff; keep open on errors.

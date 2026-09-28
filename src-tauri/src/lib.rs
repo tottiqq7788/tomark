@@ -12,6 +12,11 @@ use tauri::{Emitter, Manager, Runtime, Url};
 const APP_EXIT_REQUESTED_EVENT: &str = "tomark-app-exit-requested";
 static APP_EXIT_CONFIRMED: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn request_confirmed_app_exit(app: &tauri::AppHandle) {
+    APP_EXIT_CONFIRMED.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
 fn is_app_entry_url(url: &Url, is_dev: bool, allowed_dev_url: Option<&Url>) -> bool {
     // WKWebView may briefly land on about:blank before the app entry URL.
     if url.scheme() == "about" {
@@ -61,8 +66,7 @@ fn should_prevent_app_exit(exit_confirmed: bool, has_windows: bool) -> bool {
 
 #[tauri::command]
 fn confirm_app_exit(app: tauri::AppHandle) {
-    APP_EXIT_CONFIRMED.store(true, Ordering::SeqCst);
-    app.exit(0);
+    request_confirmed_app_exit(&app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -91,6 +95,8 @@ pub fn run() {
         )
         .plugin(navigation_guard())
         .manage(open_file::PendingOpenFiles::default())
+        .manage(open_file::WindowDocuments::default())
+        .manage(open_file::AppExitGate::default())
         .invoke_handler(tauri::generate_handler![
             atomic_write::atomic_write_text_file,
             document_io::load_markdown_document,
@@ -104,6 +110,11 @@ pub fn run() {
             export_io::write_force_export_status,
             confirm_app_exit,
             open_file::acknowledge_open_file_listener,
+            open_file::register_window_document,
+            open_file::unregister_window_document,
+            open_file::confirm_window_exit_ready,
+            open_file::cancel_app_exit,
+            default_app::request_default_document_app,
             default_app::request_default_markdown_app
         ]);
 
@@ -141,6 +152,8 @@ pub fn run() {
             let has_windows = !app_handle.webview_windows().is_empty();
             if should_prevent_app_exit(exit_confirmed, has_windows) {
                 api.prevent_exit();
+                let gate = app_handle.state::<open_file::AppExitGate>();
+                gate.begin();
                 let _ = app_handle.emit(APP_EXIT_REQUESTED_EVENT, ());
             }
         }

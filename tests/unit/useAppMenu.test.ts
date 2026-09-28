@@ -19,7 +19,20 @@ const menuMocks = vi.hoisted(() => {
   };
 });
 
-const currentWindow = { label: "main" };
+const windowMocks = vi.hoisted(() => {
+  const focused = {
+    label: "main",
+    isFocused: vi.fn(async () => true),
+  };
+  return {
+    focused,
+    getAllWindows: vi.fn(async () => [focused]),
+    getCurrentWindow: vi.fn(() => focused),
+    emitTo: vi.fn(
+      async (_target: string, _event: string, _payload?: unknown) => undefined,
+    ),
+  };
+});
 
 vi.mock("@/shared/isWindows", () => ({
   isWindows: () => platformMocks.windows,
@@ -42,10 +55,16 @@ vi.mock("@tauri-apps/api/dpi", () => ({
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => currentWindow,
+  getCurrentWindow: () => windowMocks.getCurrentWindow(),
+  getAllWindows: () => windowMocks.getAllWindows(),
 }));
 
-import { installAppMenu } from "@/app/useAppMenu";
+vi.mock("@tauri-apps/api/event", () => ({
+  emitTo: (target: string, event: string, payload?: unknown) =>
+    windowMocks.emitTo(target, event, payload),
+}));
+
+import { installAppMenu, MENU_ACTION_EVENT } from "@/app/useAppMenu";
 
 describe("installAppMenu", () => {
   beforeEach(() => {
@@ -56,13 +75,16 @@ describe("installAppMenu", () => {
     menuMocks.submenuNew.mockClear();
     menuMocks.popup.mockClear();
     menuMocks.setAsAppMenu.mockClear();
+    windowMocks.emitTo.mockClear();
+    windowMocks.getAllWindows.mockClear();
+    windowMocks.focused.isFocused.mockClear();
+    windowMocks.focused.isFocused.mockResolvedValue(true);
   });
 
   it("exposes a native popup instead of attaching a Windows menu row", async () => {
     platformMocks.windows = true;
-    const newDocument = vi.fn();
     const installation = await installAppMenu({
-      newDocument,
+      newDocument: vi.fn(),
       openDocument: vi.fn(),
       saveAs: vi.fn(),
     });
@@ -75,14 +97,20 @@ describe("installAppMenu", () => {
     await installation.popupFileMenu?.(12, 28);
     expect(menuMocks.popup).toHaveBeenCalledWith(
       expect.objectContaining({ x: 12, y: 28 }),
-      currentWindow,
+      windowMocks.focused,
     );
 
     const newItem = menuMocks.menuItemNew.mock.calls.find(
       ([options]) => (options as { id?: string }).id === "file-new",
     )?.[0] as { action: () => void };
     newItem.action();
-    expect(newDocument).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(windowMocks.emitTo).toHaveBeenCalledWith(
+        "main",
+        MENU_ACTION_EVENT,
+        { action: "file-new" },
+      );
+    });
   });
 
   it("keeps non-Windows file operations on the attached native menu", async () => {

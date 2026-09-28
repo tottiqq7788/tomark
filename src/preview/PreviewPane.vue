@@ -11,6 +11,13 @@ import type {
 import { isSafeLinkHref } from "@/shared/previewFormatting";
 import { isLocateModifier } from "@/shared/locateModifier";
 import { matchPreviewFormatShortcut } from "@/shared/previewFormatShortcuts";
+import { isHtmlPath } from "@/shared/documentKind";
+import {
+  deepEventElement,
+  mountHtmlPreview,
+  unmountHtmlPreview,
+} from "@/html/mountHtmlPreview";
+import { scopeHtmlAuthorCss } from "@/html/scopeHtmlAuthorCss";
 import {
   bumpMermaidGeneration,
   currentMermaidGeneration,
@@ -176,8 +183,40 @@ let imageTargetObserver: MutationObserver | null = null;
 let fallbackImageMountToken = 0;
 
 const useEditable = computed(
-  () => props.renderMode === "editable" && props.projection != null,
+  () =>
+    props.renderMode === "editable" &&
+    props.projection != null &&
+    !isHtmlPath(props.documentPath),
 );
+
+const htmlDocument = computed(() => isHtmlPath(props.documentPath));
+
+/** Query / mount root: shadow body for HTML docs, light DOM host otherwise. */
+function previewContentRoot(): HTMLElement | null {
+  const host = fallbackContainer.value;
+  if (!host) {
+    return null;
+  }
+  if (htmlDocument.value && host.shadowRoot) {
+    const body = host.shadowRoot.querySelector(
+      "[data-preview-html-body]",
+    ) as HTMLElement | null;
+    return body ?? null;
+  }
+  return host;
+}
+
+function syncHtmlShadowMount() {
+  const host = fallbackContainer.value;
+  if (!host) {
+    return;
+  }
+  if (!htmlDocument.value) {
+    unmountHtmlPreview(host);
+    return;
+  }
+  mountHtmlPreview(host, props.html);
+}
 
 const FALLBACK_TOOLBAR_SIZE = { width: 166, height: 38 };
 const MERMAID_TOOLBAR_SIZE = { width: 178, height: 38 };
@@ -583,7 +622,7 @@ function showImageToolbarFor(wrapper: HTMLElement) {
 }
 
 async function mountFallbackPreviewImages() {
-  const root = fallbackContainer.value;
+  const root = previewContentRoot();
   if (!root) {
     return;
   }
@@ -667,7 +706,7 @@ function onPreviewCaptureClick(event: MouseEvent) {
   if (event.button !== 0) {
     return;
   }
-  const target = event.target;
+  const target = deepEventElement(event);
   if (!(target instanceof Element)) {
     return;
   }
@@ -1104,11 +1143,68 @@ function finishMermaidCycle() {
 function hasPendingMermaid(root: HTMLElement): boolean {
   // Duplicates hasMermaidBlocks() intentionally: a static import of
   // renderMermaid would pull the mermaid chunk graph into PreviewPane.
-  return Boolean(root.querySelector("pre > code.language-mermaid"));
+  return Boolean(
+    root.querySelector("pre > code.language-mermaid") ||
+      root.querySelector("div.mermaid:not([data-mermaid='1'])"),
+  );
+}
+
+async function mountFallbackStylesheets() {
+  const host = fallbackContainer.value;
+  const docPath = props.documentPath;
+  if (!host || !docPath || !htmlDocument.value) {
+    return;
+  }
+  const { resolvePathAgainstDocument } = await import(
+    "@/html/resolveHtmlAssetPath"
+  );
+  let convertFileSrc: ((path: string) => string) | null = null;
+  try {
+    const core = await import("@tauri-apps/api/core");
+    convertFileSrc = core.convertFileSrc;
+  } catch {
+    convertFileSrc = null;
+  }
+  if (!convertFileSrc) {
+    return;
+  }
+  const searchRoot: ParentNode = host.shadowRoot ?? host;
+  const links = [
+    ...searchRoot.querySelectorAll('link[rel~="stylesheet"][href]'),
+  ] as HTMLLinkElement[];
+  for (const link of links) {
+    const href = link.getAttribute("href")?.trim() || "";
+    if (/^https?:/i.test(href)) {
+      continue;
+    }
+    const absolute = resolvePathAgainstDocument(docPath, href);
+    if (!absolute) {
+      continue;
+    }
+    try {
+      const assetUrl = convertFileSrc(absolute);
+      const response = await fetch(assetUrl);
+      if (!response.ok) {
+        link.href = assetUrl;
+        continue;
+      }
+      const cssText = await response.text();
+      const style = document.createElement("style");
+      style.setAttribute("data-preview-html-linked", "1");
+      style.textContent = scopeHtmlAuthorCss(cssText);
+      link.replaceWith(style);
+    } catch {
+      try {
+        link.href = convertFileSrc(absolute);
+      } catch {
+        // Leave original href.
+      }
+    }
+  }
 }
 
 async function mountMermaid(generation: number) {
-  const root = fallbackContainer.value;
+  const root = previewContentRoot();
   if (!root) {
     finishMermaidCycle();
     return;
@@ -1140,7 +1236,12 @@ async function refreshMermaid() {
   const generation = bumpMermaidGeneration();
   beginMermaidCycle();
   await nextTick();
+  if (htmlDocument.value) {
+    syncHtmlShadowMount();
+    await nextTick();
+  }
   await mountMermaid(generation);
+  await mountFallbackStylesheets();
   await mountFallbackPreviewImages();
 }
 
@@ -1233,10 +1334,10 @@ function onEditableSelectionChange(selection: PreviewFormatSelection | null) {
 }
 
 function refreshFallbackToolbarFromSelection() {
-  if (useEditable.value || suppressSelectionClear || linkEditing.value) {
+  if (useEditable.value || htmlDocument.value || suppressSelectionClear || linkEditing.value) {
     return;
   }
-  const resolved = resolvePreviewSelection(fallbackContainer.value);
+  const resolved = resolvePreviewSelection(previewContentRoot());
   applyResolvedSelection(resolved);
 }
 
@@ -1284,7 +1385,7 @@ function onScrollOrResize() {
     placeToolbar(currentSelection.value.rect);
     return;
   }
-  const resolved = resolvePreviewSelection(fallbackContainer.value);
+  const resolved = resolvePreviewSelection(previewContentRoot());
   if (!resolved) {
     hideToolbar();
     return;
@@ -1294,7 +1395,7 @@ function onScrollOrResize() {
 }
 
 function onFallbackClick(event: MouseEvent) {
-  const target = event.target;
+  const target = deepEventElement(event);
   if (!(target instanceof Element)) {
     return;
   }
@@ -1308,6 +1409,19 @@ function onFallbackClick(event: MouseEvent) {
     if (!rawHref || rawHref.startsWith("#")) {
       if (!rawHref) {
         event.preventDefault();
+        return;
+      }
+      if (htmlDocument.value && rawHref.startsWith("#")) {
+        event.preventDefault();
+        const id = decodeURIComponent(rawHref.slice(1));
+        if (!id) {
+          return;
+        }
+        const root = previewContentRoot();
+        const el = root?.querySelector(
+          `#${CSS.escape(id)}, [name="${CSS.escape(id)}"]`,
+        ) as HTMLElement | null;
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       return;
     }
@@ -1417,7 +1531,7 @@ function onFormatKeyDown(event: KeyboardEvent) {
   if (!currentSelection.value) {
     const resolved = useEditable.value
       ? editableHost.value?.getFormatSelection() ?? null
-      : resolvePreviewSelection(fallbackContainer.value);
+      : resolvePreviewSelection(previewContentRoot());
     if (resolved) {
       applyResolvedSelection(resolved);
     }
@@ -1451,21 +1565,23 @@ async function scrollToSourceLine(sourceLine: number) {
     return;
   }
   const anchor = props.lineToAnchor.get(sourceLine);
-  if (!anchor || !fallbackContainer.value) {
+  const root = previewContentRoot();
+  if (!anchor || !root) {
     return;
   }
   await nextTick();
   await waitForMermaidReady();
-  if (!fallbackContainer.value) {
+  const liveRoot = previewContentRoot();
+  if (!liveRoot) {
     return;
   }
-  const el = fallbackContainer.value.querySelector(
+  const el = liveRoot.querySelector(
     `[data-anchor-id="${CSS.escape(anchor.id)}"]`,
   ) as HTMLElement | null;
   if (!el) {
     return;
   }
-  fallbackContainer.value
+  liveRoot
     .querySelectorAll(".preview-flash")
     .forEach((node) => node.classList.remove("preview-flash"));
   el.classList.add("preview-flash");
@@ -1531,6 +1647,7 @@ watch(
       clearFlashTimer();
       bumpMermaidGeneration();
       finishMermaidCycle();
+      unmountHtmlPreview(fallbackContainer.value);
       return;
     }
     void refreshMermaid();
@@ -1543,6 +1660,9 @@ watch(
     clearPreviewImageCache();
     setPreviewImageDocumentPathProvider(() => props.documentPath ?? null);
     notifyPreviewImageDocumentPathChanged();
+    if (!htmlDocument.value) {
+      unmountHtmlPreview(fallbackContainer.value);
+    }
     if (!useEditable.value) {
       void refreshMermaid();
     }
@@ -1571,6 +1691,7 @@ onBeforeUnmount(() => {
   finishMermaidCycle();
   fallbackImageMountToken += 1;
   hideAllToolbars();
+  unmountHtmlPreview(fallbackContainer.value);
   setPreviewImageDocumentPathProvider(null);
   clearPreviewImageCache();
   document.removeEventListener("selectionchange", onSelectionChange);
@@ -1601,9 +1722,10 @@ onBeforeUnmount(() => {
     <div
       v-else
       ref="fallbackContainer"
-      class="preview-content markdown-body"
+      class="preview-content"
+      :class="{ 'markdown-body': !htmlDocument }"
       data-testid="preview-html-fallback"
-      v-html="html"
+      v-html="htmlDocument ? undefined : html"
       @click="onFallbackClick"
       @contextmenu="onFallbackContextMenu"
       @pointerup="onFallbackPointerUp"

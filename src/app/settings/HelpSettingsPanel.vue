@@ -43,11 +43,17 @@ watch(
     <section>
       <h3>界面</h3>
       <ul>
-        <li>默认双栏：左侧 Markdown 源码、右侧渲染结果；可用中间分隔条调宽。</li>
+        <li>默认双栏：左侧约三分之一 Markdown 源码、右侧渲染结果；可用中间分隔条调宽。</li>
         <li>
           Markdown 源码是唯一数据源，右侧支持受限所见即所得文字编辑；修改会直接写回源码。
         </li>
         <li>右下角视图按钮可在「源码 / 源码+渲染 / 渲染」三种布局间切换。</li>
+        <li>
+          已保存文件会记住该文件的视图模式与分栏比例，下次打开同一路径时自动恢复；未保存的新建文档不记忆。
+        </li>
+        <li>
+          也可打开 <code>.html</code> / <code>.htm</code>：左侧源码、右侧只读渲染（保留样式、不执行页面脚本）；Mermaid 由应用渲染；预览不可键入改写。
+        </li>
         <li>
           底部状态栏显示行数、字符数、词数；「?」与齿轮都打开设置，其中「?」直达说明页签，齿轮打开第一项设置；点击顶栏文件名可切换完整路径。
         </li>
@@ -95,8 +101,9 @@ watch(
         <li>未命名文档：请使用菜单「文件 → 另存为…」落盘。</li>
         <li>顶部右侧图标：黄色表示待保存，绿色对勾表示已同步。</li>
         <li>
-          安装后可双击 <code>.md</code> / <code>.markdown</code> 用 tomark
-          打开（需先设为默认应用或在「打开方式」中选择）。
+          安装后可双击 <code>.md</code> / <code>.markdown</code> / <code>.html</code> /
+          <code>.htm</code> 用 tomark
+          打开（需先设为默认应用或在「打开方式」中选择）。应用已在运行时再打开另一个文件会新开独立窗口；同一文件已开则聚焦已有窗口。
         </li>
       </ul>
       <table>
@@ -210,8 +217,9 @@ watch(
     <section>
       <h3>默认应用</h3>
       <ul>
-        <li>可将 tomark 设为 Markdown 的系统默认打开方式。</li>
+        <li>可将 tomark 设为 Markdown 与 HTML（.md / .markdown / .html / .htm）的系统默认打开方式。</li>
         <li>macOS 会发起系统请求（可能需确认）；Windows 会打开默认应用设置页。</li>
+        <li>HTML 仍为只读预览；设为默认仅表示双击用 tomark 打开，不等于可在预览中编辑 HTML。</li>
       </ul>
       <button
         type="button"
@@ -219,7 +227,7 @@ watch(
         data-testid="help-set-default-app"
         @click="emit('request-default-app')"
       >
-        设置为 Markdown 默认应用
+        设置为默认应用
       </button>
     </section>
 
